@@ -29,11 +29,11 @@ sqlalchemy = "^2.1.9"
 asyncpg = "^0.32.0"
 gunicorn = "26.2.0"
 alembic = "^1.20.0"
-faker = "40.54.0"
+faker = "40.63.0"
 psycopg2-binary = "^2.9.13"
-pydantic = {extras = ["email"], version = "^2.14.3"}
+pydantic = {extras = ["email"], version = "^2.14.4"}
 black = "^26.10.1"
-ruff = "0.17.5"
+ruff = "0.17.6"
 pydantic-settings = "^2.16.3"
 python-jose = "^3.3.0"
 
@@ -61,7 +61,7 @@ tessera-sdk = { git = "https://github.com/tesserahq/tessera-sdk-py.git", branch 
 apscheduler = "<4"
 pytz = "^2026.6"
 mako = "^1.4.3"
-faststream = {extras = ["nats"], version = "^0.7.8"}
+faststream = {extras = ["nats"], version = "^0.7.9"}
 python-telegram-bot = "22.8"
 slack-bolt = ">=1.30.0"
 aiohttp = "^3.14.3"
