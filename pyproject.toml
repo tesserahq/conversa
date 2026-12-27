@@ -23,16 +23,16 @@ nats_worker = "run_nats_worker:main"
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.15"
-fastapi = "=0.168.1"
+fastapi = "=0.168.4"
 python-dotenv = "^1.2.3"
 sqlalchemy = "^2.1.10"
 asyncpg = "^0.32.0"
 alembic = "^1.20.0"
-faker = "40.69.0"
+faker = "40.83.0"
 psycopg2-binary = "^2.9.13"
 pydantic = {extras = ["email"], version = "^2.14.4"}
 black = "^26.12.0"
-ruff = "0.17.7"
+ruff = "0.17.8"
 pydantic-settings = "^2.16.4"
 python-jose = "^3.3.0"
 
