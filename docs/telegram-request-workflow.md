@@ -159,7 +159,7 @@ flowchart TD
     AuthZ --> Handler
 ```
 
-**Skipped paths** (no JWT): `/livez`, `/readyz`, `/docs`, `/metrics`, `/oauth/slack/callback`.
+**Skipped paths** (no JWT): `/livez`, `/readyz`, `/docs`, `/metrics`.
 
 **Typical protected route** (example: [`sessions_router`](https://github.com/tesserahq/conversa/blob/main/app/routers/sessions_router.py)):
 

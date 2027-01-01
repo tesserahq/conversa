@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import base64
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
@@ -13,6 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.commands.install_channel_command import InstallChannelCommand
 from app.config import get_settings
+from app.core.oauth_state import (
+    OAuthStateUnavailable,
+    consume_state,
+    issue_state,
+)
 from app.db import DbSession
 from tessera_sdk.server.dependencies.auth import get_current_user
 
@@ -24,19 +27,8 @@ router = APIRouter(prefix="/oauth", tags=["oauth"])
 _SLACK_BOT_SCOPES = "chat:write,im:history,im:read"
 
 
-def _encode_state(tessera_user_id: str) -> str:
-    return base64.urlsafe_b64encode(tessera_user_id.encode()).decode()
-
-
-def _decode_state(state: str) -> Optional[str]:
-    try:
-        return base64.urlsafe_b64decode(state.encode()).decode()
-    except Exception:
-        return None
-
-
 @router.post("/slack/install")
-async def slack_install(
+def slack_install(
     current_user=Depends(get_current_user),
 ) -> dict[str, str]:
     """Build Slack OAuth consent URL for authenticated Tessera user."""
@@ -44,7 +36,13 @@ async def slack_install(
     if not settings.slack_client_id:
         raise HTTPException(status_code=503, detail="Slack integration not configured")
 
-    state = _encode_state(str(current_user.id))
+    try:
+        state = issue_state("slack", str(current_user.id))
+    except OAuthStateUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail="Could not start the Slack installation"
+        ) from exc
+
     url = (
         f"https://slack.com/oauth/v2/authorize"
         f"?client_id={settings.slack_client_id}"
@@ -56,15 +54,28 @@ async def slack_install(
 
 @router.get("/slack/callback")
 def slack_callback(
-    db: DbSession, code: str = Query(...), state: str = Query(...)
+    db: DbSession,
+    code: str = Query(...),
+    state: str = Query(...),
+    current_user=Depends(get_current_user),
 ) -> RedirectResponse:
-    """Handle Slack OAuth callback: exchange code, store installation, fire event."""
+    """Handle Slack OAuth callback: exchange code, store installation, fire event.
+
+    The UI that Slack redirects to calls this with the user's token. It must be
+    the user who started the install.
+    """
     settings = get_settings()
     if not settings.slack_client_id or not settings.slack_client_secret:
         raise HTTPException(status_code=503, detail="Slack integration not configured")
 
-    tessera_user_id = _decode_state(state)
-    if not tessera_user_id:
+    tessera_user_id = str(current_user.id)
+    try:
+        valid_state = consume_state("slack", tessera_user_id, state)
+    except OAuthStateUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail="Could not verify the Slack installation"
+        ) from exc
+    if not valid_state:
         raise HTTPException(status_code=400, detail="Invalid OAuth state parameter")
 
     client = WebClient()
