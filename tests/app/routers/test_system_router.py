@@ -20,3 +20,19 @@ def test_redis_group_uses_sdk_connection_settings(monkeypatch):
     assert group.host == "redis-primary"
     assert group.port == 6380
     assert group.namespace == "conversa"
+
+
+def test_get_system_settings_returns_grouped_settings(client):
+    response = client.get("/system/settings")
+
+    assert response.status_code == 200, response.json()
+    data = response.json()
+    assert set(data) == {
+        "app",
+        "database",
+        "general",
+        "telemetry",
+        "redis",
+        "services",
+    }
+    assert data["telemetry"]["otel_service_name"] == "conversa"

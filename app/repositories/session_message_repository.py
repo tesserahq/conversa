@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy import delete
 from sqlalchemy.orm import Query, Session as DBSession
@@ -47,6 +47,29 @@ class SessionMessageRepository(Repository):
         # include_tools: if False, filter out tool-related messages (e.g. by metadata)
         # For now we don't have tool messages; leave as-is.
         return query.all()
+
+    def get_recent_messages(self, session_id: UUID, limit: int) -> List[SessionMessage]:
+        """Get the newest messages of a session, oldest first."""
+        newest_first = (
+            self.db.query(SessionMessage)
+            .filter(SessionMessage.session_id == session_id)
+            .order_by(SessionMessage.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return newest_first[::-1]
+
+    def get_latest_summary(self, session_id: UUID) -> Optional[SessionMessage]:
+        """Get the newest compaction summary of a session."""
+        return (
+            self.db.query(SessionMessage)
+            .filter(
+                SessionMessage.session_id == session_id,
+                SessionMessage.extra["compact_summary"].astext == "true",
+            )
+            .order_by(SessionMessage.created_at.desc())
+            .first()
+        )
 
     def get_messages_query(self, session_id: UUID) -> Query[SessionMessage]:
         """Get a query for messages of a session (for pagination)."""
