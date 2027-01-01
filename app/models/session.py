@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, String
+from sqlalchemy import Column, DateTime, ForeignKey, Index, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -17,9 +17,18 @@ class Session(Base, TimestampMixin, SoftDeleteMixin):
     """One row per conversation bucket. Identified by session_key (e.g. channel:chat_id or channel:chat_id:thread:id)."""
 
     __tablename__ = "sessions"
+    # Deleted sessions keep their key, so a reset or expired one can be replaced.
+    __table_args__ = (
+        Index(
+            "ix_sessions_session_key",
+            "session_key",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    session_key = Column(String(512), unique=True, nullable=False, index=True)
+    session_key = Column(String(512), nullable=False)
     user_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
