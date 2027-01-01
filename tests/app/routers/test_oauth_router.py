@@ -7,8 +7,10 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from redis import RedisError
+from tessera_sdk.server.dependencies.auth import get_current_user
 
 from app.core import oauth_state
+from app.main import SKIP_AUTH_PATHS
 from app.routers import oauth_router
 
 
@@ -76,21 +78,16 @@ def slack(monkeypatch):
 
 
 def _start(client):
-    """Start an install; return the state from the link and the response."""
+    """Start an install and return the state from the link."""
     response = client.post("/oauth/slack/install")
     assert response.status_code == 200
-    query = parse_qs(urlparse(response.json()["authorize_url"]).query)
-    # The cookie is Secure and the test client uses http, so send it explicitly.
-    client.cookies.clear()
-    return query["state"][0], response
+    return parse_qs(urlparse(response.json()["authorize_url"]).query)["state"][0]
 
 
-def _finish(client, state, cookie=None):
-    headers = {"Cookie": f"{oauth_router._SLACK_STATE_COOKIE}={cookie}"}
+def _finish(client, state):
     return client.get(
         "/oauth/slack/callback",
         params={"code": "abc", "state": state},
-        headers=headers if cookie else {},
         follow_redirects=False,
     )
 
@@ -140,17 +137,14 @@ def test_slack_install_returns_503_when_not_configured(client, monkeypatch):
     assert response.json()["detail"] == "Slack integration not configured"
 
 
-def test_slack_install_completes_in_the_same_browser(
+def test_slack_install_completes_for_the_user_who_started_it(
     client, slack, state_cache, setup_user
 ):
-    state, started = _start(client)
+    state = _start(client)
     assert str(setup_user.id) not in state
     assert state_cache.ttls == [600]
-    cookie = started.headers["set-cookie"].lower()
-    for attribute in ("httponly", "secure", "samesite=lax", "path=/"):
-        assert attribute in cookie
 
-    response = _finish(client, state, cookie=state)
+    response = _finish(client, state)
 
     assert response.status_code == 307
     assert response.headers["location"] == "https://ui.example.com/done"
@@ -160,33 +154,42 @@ def test_slack_install_completes_in_the_same_browser(
 def test_slack_callback_rejects_a_state_built_from_a_user_id(client, slack, setup_user):
     forged = base64.urlsafe_b64encode(str(setup_user.id).encode()).decode()
 
-    assert _finish(client, forged, cookie=forged).status_code == 400
+    assert _finish(client, forged).status_code == 400
     assert slack.exchanged == [] and slack.installed == []
 
 
-@pytest.mark.parametrize("cookie", [None, "another-browser"])
-def test_slack_callback_rejects_another_browser(client, slack, cookie):
-    state, _ = _start(client)
+def test_slack_callback_rejects_another_user(client, client_another_user, slack):
+    state = _start(client)
 
-    assert _finish(client, state, cookie=cookie).status_code == 400
+    assert _finish(client_another_user, state).status_code == 400
     assert slack.exchanged == [] and slack.installed == []
 
     # The rejected attempt did not use up the pending install.
-    assert _finish(client, state, cookie=state).status_code == 307
+    assert _finish(client, state).status_code == 307
+
+
+def test_slack_callback_requires_a_signed_in_user(client, slack):
+    state = _start(client)
+    client.app.dependency_overrides.pop(get_current_user)
+    client.app.state.test_user = None
+
+    assert _finish(client, state).status_code == 401
+    assert "/oauth/slack/callback" not in SKIP_AUTH_PATHS
+    assert slack.exchanged == [] and slack.installed == []
 
 
 def test_slack_state_works_only_once(client, slack):
-    state, _ = _start(client)
+    state = _start(client)
 
-    assert _finish(client, state, cookie=state).status_code == 307
-    assert _finish(client, state, cookie=state).status_code == 400
+    assert _finish(client, state).status_code == 307
+    assert _finish(client, state).status_code == 400
     assert len(slack.installed) == 1
 
 
 def test_slack_install_fails_closed_without_the_state_store(client, slack, state_cache):
-    state, _ = _start(client)
+    state = _start(client)
     state_cache.fail = True
 
     assert client.post("/oauth/slack/install").status_code == 503
-    assert _finish(client, state, cookie=state).status_code == 503
+    assert _finish(client, state).status_code == 503
     assert slack.exchanged == [] and slack.installed == []

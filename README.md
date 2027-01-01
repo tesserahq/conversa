@@ -59,7 +59,7 @@ Under **Event Subscriptions → Subscribe to bot events**, add:
 
 #### 6. Enable OAuth & Install
 
-Under **Settings → Manage Distribution**, enable public distribution if needed. Then call `POST /oauth/slack/install` to retrieve an `authorize_url`, and have your UI redirect the user there to complete the OAuth flow. The call also sets a cookie that the callback checks, so the UI must call it from the user's browser with credentials included (`fetch(url, { method: "POST", credentials: "include", ... })`), must be on the same site as Conversa, and must be listed in `CORS_ALLOWED_ORIGINS` when its origin differs. The user must finish in that browser within 10 minutes; each link works once. Conversa stores the per-workspace `xoxb-...` bot token automatically on callback.
+Under **Settings → Manage Distribution**, enable public distribution if needed. Then call `POST /oauth/slack/install` to retrieve an `authorize_url`, and have your UI redirect the user there to complete the OAuth flow. Set the Slack app's redirect URL to a page in your UI. That page passes Slack's `code` and `state` to `GET /oauth/slack/callback` with the user's bearer token. The same user must start and finish the install within 10 minutes, and each link works once. Conversa stores the per-workspace `xoxb-...` bot token automatically on callback.
 
 #### Environment Variables
 

@@ -34,7 +34,6 @@ SKIP_AUTH_PATHS = [
     "/livez",
     "/readyz",
     "/metrics",
-    "/oauth/slack/callback",
 ]
 
 
