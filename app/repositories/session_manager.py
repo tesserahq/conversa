@@ -134,17 +134,18 @@ class SessionManager:
         limit: int = 50,
         prune_options: Optional[dict[str, Any]] = None,
     ) -> List[dict[str, str]]:
-        messages = self._message_svc.get_messages(session_id, limit=limit, offset=0)
+        messages = self._message_svc.get_recent_messages(session_id, limit=limit)
         result: List[dict[str, str]] = []
-        summary_content: Optional[str] = None
         for m in messages:
             if getattr(m, "extra", None) and (m.extra or {}).get("compact_summary"):
-                summary_content = (m.content or "").strip()
                 continue
             role = "user" if m.direction == "inbound" else "assistant"
             content = (m.content or "").strip()
             if content:
                 result.append({"role": role, "content": content})
+        # Looked up separately because newer messages can push it out of the window.
+        summary = self._message_svc.get_latest_summary(session_id)
+        summary_content = (summary.content or "").strip() if summary else ""
         if summary_content:
             result.insert(0, {"role": "system", "content": summary_content})
         return result
